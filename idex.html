@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chatbot</title>
+  <style>
+    :root {
+      --accent: #0ea5e9;         /* Light Blue (for New Chat button) */
+      --accent-dark: #0284c7;   /* Darker blue for hover */
+      
+      --bg: #f5f7fa;            /* Main background */
+      --panel: #ffffff;         /* Main chat panel background */
+      --muted: #94a3b8;         /* Muted text (for history sub-items) */
+      
+      /* Dark Sidebar Palette */
+      --sidebar-bg: #0f172a;    /* Dark blue/black */
+      --sidebar-text: #e2e8f0;  /* Light text */
+      --sidebar-border: #1e293b; /* Border/divider color */
+      --sidebar-hover: #1e293b; /* Active/hover item background */
+      
+      /* User/Bot bubbles */
+      --user: #0f172a;          /* User bubble (dark) */
+      --bot: #f1f5f9;           /* Bot bubble (light gray) */
+    }
+    
+    html,body {
+      height: 100%; margin: 0;
+      font-family: Inter, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: #0f172a;
+      overflow: hidden; /* Prevent body scroll */
+    }
+    
+    .app {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+      max-width: 1200px;
+      height: 100vh;
+      max-height: 100vh;
+      margin: 0 auto;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    
+    .panel {
+      background: var(--panel);
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      height: 100%;
+      max-height: calc(100vh - 40px);
+    }
+    
+    /* --- Main Chat Panel (Right) --- */
+    .main-panel {
+      background: var(--panel);
+    }
+
+    /* --- NEW Mobile-Only Header --- */
+    .main-header {
+      display: none; /* Hidden on desktop */
+      padding: 12px 16px;
+      align-items: center;
+      gap: 12px;
+      /* Colorful gradient as requested */
+      background: linear-gradient(90deg, #1e293b, #334155);
+      color: white;
+      border-bottom: none;
+    }
+    button#menuBtn {
+      background: none; 
+      border: none; 
+      cursor: pointer; 
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button#menuBtn svg { width: 24px; height: 24px; color: white; }
+    .main-header h1 { font-size: 16px; font-weight: 600; margin: 0; color: white; }
+    
+    .main { 
+      display: flex; 
+      flex-direction: column; 
+      min-height: 480px; 
+      height: 100%;
+    }
+    
+    /* --- NEW Welcome Screen --- */
+    .welcome-screen {
+      flex: 1;
+      display: flex; /* Will be toggled by JS */
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      overflow-y: auto;
+    }
+    .welcome-icon svg {
+      width: 48px;
+      height: 48px;
+      color: #334155;
+    }
+    .welcome-screen h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin: 16px 0 8px;
+    }
+    .welcome-screen p {
+      font-size: 16px;
+      color: var(--muted);
+      margin: 0 0 32px;
+    }
+    .suggestion-grid {
+      display: flex;
+      gap: 16px;
+      width: 100%;
+      max-width: 800px;
+    }
+    .suggestion-card {
+      flex: 1;
+      background: #f8fafc;
+      border: 1px solid #eef2f6;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: left;
+    }
+    .suggestion-card strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .suggestion-card span {
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.5;
+    }
+    
+    .messages {
+      flex: 1;
+      padding: 20px;
+      overflow: auto;
+      display: none; /* Will be toggled by JS */
+      flex-direction: column;
+      gap: 12px;
+    }
+    
+    /* --- Message Bubbles (Recolored) --- */
+    .msg {
+      max-width: 78%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      line-height: 1.4;
+      font-size: 14px;
+    }
+    
+    .msg.user {
+      align-self: flex-end;
+      background: var(--user); /* Dark blue/black */
+      color: white;
+      border-bottom-right-radius: 6px;
+    }
+    
+    .msg.bot {
+      align-self: flex-start;
+      background: var(--bot); /* Light gray */
+      color: #0f172a;
+      border-bottom-left-radius: 6px;
+      border: 1px solid #e2e8f0; 
+    }
+    
+    .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    
+    .spinner {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(0, 0, 0, 0.08);
+      border-top-color: #475569;
+      animation: spin 1s linear infinite;
+      display: inline-block;
+    }
+    
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* --- Composer / Input (Recolored) --- */
+    .composer {
+      padding: 14px;
+      border-top: 1px solid #eef2f6;
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--panel);
+    }
+    
+    textarea#input {
+      flex: 1; resize: none; height: 56px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #e6eef8;
+      font-size: 14px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    
+    textarea#input:focus {
+      outline: none;
+      border-color: #a5b4fc;
+      box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.3);
+    }
+    
+    button#send {
+      background: #1e293b; /* Dark */
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    
+    button#send:hover:not(:disabled) {
+      background: #334155;
+    }
+    
+    button#send:disabled {
+      background: #d1d5db;
+      cursor: not-allowed;
+    }
+    
+    /* --- History Panel (Left) --- */
+    .history { 
+      width: 360px; 
+      padding: 16px;
+      background: var(--sidebar-bg);
+      color: var(--sidebar-text);
+      box-sizing: border-box;
+      position: relative; /* For close button */
+    }
+    
+    /* --- NEW History Close Button --- */
+    .history-close {
+      display: none; /* Hidden on desktop */
+      position: absolute;
+      top: 10px; right: 10px;
+      background: none; 
+      border: none; 
+      cursor: pointer; 
+      padding: 4px;
+    }
+    .history-close svg { width: 24px; height: 24px; color: var(--sidebar-text); }
+
+    .history .header {
+      padding: 0;
+      margin-bottom: 16px;
+    }
+    
+    /* New Chat Button */
+    button#newConv {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    button#newConv:hover {
+      background: var(--accent-dark);
+    }
+
+    /* New Search Bar */
+    .search-bar {
+      margin-bottom: 16px;
+    }
+    
+    input#historySearch {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--sidebar-border);
+      background: var(--sidebar-bg);
+      color: var(--sidebar-text);
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    input#historySearch::placeholder {
+      color: var(--muted);
+    }
+
+    .history-list { 
+      overflow: auto; 
+      max-height: calc(100% - 120px); /* Adjust based on header/search height */
+    }
+    
+    .history-item {
+      padding: 10px 8px;
+      border-bottom: none;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.2s;
+      margin-bottom: 4px;
+    }
+    
+    .history-item .title {
+      font-weight: 500;
+      font-size: 14px;
+      color: var(--sidebar-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    
+    .history-item .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    
+    .history-item:hover:not(.active) {
+      background: var(--sidebar-hover);
+    }
+    
+    .history-item.active {
+      background: var(--sidebar-hover);
+    }
+    
+    /* --- NEW Overlay --- */
+    #overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5);
+      z-index: 999;
+      display: none; /* Toggled by JS */
+    }
+
+    /* --- Responsive --- */
+    @media (max-width: 950px) {
+      body {
+        overflow: hidden; /* Ensure no body scroll on mobile */
+      }
+      .app { 
+        grid-template-columns: 1fr; 
+        padding: 0; 
+        height: 100vh; /* Use vh for full viewport height */
+        max-height: 100vh;
+        gap: 0;
+      }
+      .panel {
+        border-radius: 0;
+        max-height: 100%;
+        height: 100%;
+        box-shadow: none;
+      }
+      
+      /* --- Mobile History Panel (Sidebar) --- */
+      .history { 
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 300px; /* Fixed width for sidebar */
+        max-width: 80%;
+        height: 100%;
+        z-index: 1000;
+        border-radius: 0;
+        border-right: 1px solid var(--sidebar-border);
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-in-out;
+      }
+      .history.history-open {
+        transform: translateX(0);
+      }
+      .history-close {
+        display: block; /* Show close button */
+      }
+      
+      /* --- Mobile Main Panel --- */
+      .main-panel {
+        width: 100%;
+      }
+      .main-header {
+        display: flex; /* Show main header */
+      }
+      
+      .welcome-screen {
+         justify-content: flex-start; /* Don't center on mobile */
+         padding: 16px;
+      }
+      .suggestion-grid {
+        flex-direction: column;
+      }
+      .messages {
+        padding: 12px;
+      }
+      .composer {
+        padding: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+  
+    <aside class="panel history" id="historyPanel" aria-label="Conversation history">
+      <button class="history-close" id="closeHistoryBtn" aria-label="Close history">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+      
+      <div class="header">
+        <button id="newConv">New Chat</button>
+      </div>
+      <div class="search-bar">
+        <input type="text" id="historySearch" placeholder="Search history">
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </aside>
+
+    <div class="panel main-panel panel" style="min-width:0">
+      
+      <header class="main-header">
+        <button id="menuBtn" aria-label="Open history">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+          </svg>
+        </button>
+        <h1>Chatbot</h1>
+      </header>
+
+      <div class="main">
+        
+        <div id="welcome" class="welcome-screen">
+          <div class="welcome-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.375a6.375 6.375 0 0 0 6.375-6.375V12a6.375 6.375 0 0 0-6.375-6.375S5.625 5.625 5.625 12v.001A6.375 6.375 0 0 0 12 18.375Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 12.75h.007v.008H12v-.008Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.375a6.375 6.375 0 0 0 6.375-6.375V12a6.375 6.375 0 0 0-6.375-6.375S5.625 5.625 5.625 12v.001A6.375 6.375 0 0 0 12 18.375Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 12.75h.007v.008H12v-.008Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.125 12.75h.008v.008h-.008v-.008Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.875 12.75h.008v.008h-.008v-.008Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 5.625v.007" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.125 6.375v.007" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.875 6.375v.007" />
+            </svg>
+          </div>
+          <h1>Welcome to the Chatbot</h1>
+          <p>Your Personal AI Companion</p>
+          <div class="suggestion-grid">
+            <div class="suggestion-card">
+              <strong>Explore various subjects</strong>
+              <span>"Can you provide an overview of the latest advancements in artificial intelligence?"</span>
+            </div>
+            <div class="suggestion-card">
+              <strong>Find your answers</strong>
+              <span>"What are some effective strategies for improving productivity and time management?"</span>
+            </div>
+            <div class="suggestion-card">
+              <strong>Choose your preference</strong>
+              <span>"How can I enhance my skills in office management department?"</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <div class="composer">
+          <textarea id="input" placeholder="Ask me anything..."></textarea>
+          <button id="send">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay"></div>
+
+  <script>
+    // Assumptions: we'll POST JSON { input: "<user message>", sessionId: "..." } to the webhook and the response will be JSON { output: "..." }
+    // const WEBHOOK_URL = 'https://flowveo.app.n8n.cloud/webhook/rag/os';
+      const WEBHOOK_URL = 'https://junaid8787.app.n8n.cloud/webhook/rag/os';
+    const STORAGE_KEY = 'chat_conversations_v1';
+    const SESSION_KEY = 'chat_session_id_v1';
+
+    // sessionId: stable per browser tab (sessionStorage) so it remains the same for a single tab,
+    // but differs between tabs and resets when the tab/session changes.
+    function getSessionId() {
+      try {
+        let s = sessionStorage.getItem(SESSION_KEY);
+        if (!s) {
+          s = 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10);
+          sessionStorage.setItem(SESSION_KEY, s);
+        }
+        return s;
+      } catch (e) {
+        // Fallback to an in-memory id if sessionStorage is unavailable
+        if (!window.__CHAT_FALLBACK_SESSION) window.__CHAT_FALLBACK_SESSION = 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10);
+        return window.__CHAT_FALLBACK_SESSION;
+      }
+    }
+
+    // Simple utilities
+    const $ = (sel, ctx = document) => ctx.querySelector(sel);
+    const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
+    const timeNow = () => new Date().toLocaleString();
+
+    // State
+    let conversations = []; // {id,title,createdAt,updatedAt,messages:[{role,text,time}]}
+    let activeId = null;
+
+    // Elements
+    const messagesEl = $('#messages');
+    const historyListEl = $('#historyList');
+    const inputEl = $('#input');
+    const sendBtn = $('#send');
+    const newConvBtn = $('#newConv');
+    const welcomeScreenEl = $('#welcome'); 
+    
+    // NEW Elements for mobile menu
+    const menuBtn = $('#menuBtn');
+    const closeHistoryBtn = $('#closeHistoryBtn');
+    const historyPanelEl = $('#historyPanel');
+    const overlayEl = $('#overlay');
+
+    // Load from storage
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        conversations = raw ? JSON.parse(raw) : [];
+      } catch (e) { conversations = []; }
+      if (!conversations || conversations.length === 0) {
+        const id = makeId();
+        conversations = [{ id, title: 'New conversation', createdAt: Date.now(), updatedAt: Date.now(), messages: [] }];
+        activeId = id;
+        persist();
+      } else {
+        // Sort by date before picking [0]
+        conversations.sort((a,b) => b.updatedAt - a.updatedAt);
+        activeId = conversations[0].id;
+      }
+    }
+
+    function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations)); }
+
+    function makeId() { return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+
+    function getActiveConv() { return conversations.find(c=>c.id===activeId); }
+
+    function renderMessages() {
+      const conv = getActiveConv();
+      messagesEl.innerHTML = '';
+      if (!conv) return;
+
+      if (conv.messages.length === 0) {
+        // Show welcome screen if no messages
+        welcomeScreenEl.style.display = 'flex';
+        messagesEl.style.display = 'none';
+      } else {
+        // Show messages if they exist
+        welcomeScreenEl.style.display = 'none';
+        messagesEl.style.display = 'flex';
+        conv.messages.forEach(m => messagesEl.appendChild(renderMessageEl(m)));
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    }
+
+    function renderMessageEl(m) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+      div.innerHTML = `<div>${escapeHtml(m.text)}</div><div class="meta">${m.time}</div>`;
+      if (m.loading) {
+        const spinner = document.createElement('span'); spinner.className = 'spinner';
+        div.querySelector('.meta').textContent = 'Sending… ';
+        div.querySelector('.meta').appendChild(spinner);
+      }
+      return div;
+    }
+
+    function renderHistory() {
+      historyListEl.innerHTML = '';
+      conversations.sort((a,b) => b.updatedAt - a.updatedAt);
+      conversations.forEach(conv => {
+        const el = document.createElement('div');
+        el.className = 'history-item' + (conv.id === activeId ? ' active' : '');
+        const title = conv.title || (conv.messages[0] ? conv.messages[0].text.slice(0,50) : 'Conversation');
+        el.innerHTML = `<div class="title">${escapeHtml(title)}</div><div class="sub">Updated ${new Date(conv.updatedAt).toLocaleString()}</div>`;
+        el.onclick = () => { 
+          activeId = conv.id; 
+          renderHistory(); 
+          renderMessages(); 
+          closeMenu(); // Close menu on selection
+        };
+        historyListEl.appendChild(el);
+      });
+    }
+
+    function escapeHtml(str){
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function sendMessage(text) {
+      if (!text || !text.trim()) return;
+      const conv = getActiveConv();
+      const userMsg = { role: 'user', text: text.trim(), time: timeNow() };
+      conv.messages.push(userMsg);
+      conv.updatedAt = Date.now();
+      // update title if first message
+      if (!conv.title || conv.title === 'New conversation') conv.title = text.trim().slice(0,60);
+      
+      persist(); renderMessages(); renderHistory(); 
+
+      // add a loading bot message placeholder
+      const loadingMsg = { role: 'bot', text: '…', time: timeNow(), loading: true };
+      conv.messages.push(loadingMsg); 
+      persist(); renderMessages(); // Re-render to show loading spinner
+
+    // prepare request (include per-tab sessionId)
+    const payload = { input: text.trim(), sessionId: getSessionId() };
+      const controller = new AbortController();
+      const timeout = setTimeout(()=>controller.abort(), 30000);
+
+      try {
+        sendBtn.disabled = true; inputEl.disabled = true; inputEl.blur();
+        const res = await fetch(WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+        if (!res.ok) throw new Error('Network response was not ok ('+res.status+')');
+        const data = await res.json();
+        const out = (data && data.output) ? data.output : JSON.stringify(data);
+        // replace loading message
+        conv.messages = conv.messages.map(m => m.loading ? { role:'bot', text: String(out), time: timeNow() } : m);
+      } catch (err) {
+        conv.messages = conv.messages.map(m => m.loading ? { role:'bot', text: 'Error: ' + (err.message || 'Request failed'), time: timeNow() } : m);
+      } finally {
+        sendBtn.disabled = false; inputEl.disabled = false; inputEl.focus();
+        conv.updatedAt = Date.now(); persist(); renderMessages(); renderHistory();
+      }
+    }
+
+    // --- NEW Menu Functions ---
+    function openMenu() {
+      historyPanelEl.classList.add('history-open');
+      overlayEl.style.display = 'block';
+    }
+
+    function closeMenu() {
+      historyPanelEl.classList.remove('history-open');
+      overlayEl.style.display = 'none';
+    }
+
+
+    // UI wiring
+    sendBtn.addEventListener('click', ()=>{ const txt = inputEl.value; inputEl.value=''; sendMessage(txt); });
+    newConvBtn.addEventListener('click', ()=>{
+      const id = makeId();
+      const conv = { id, title: 'New conversation', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+      conversations.unshift(conv); activeId = id; persist(); renderHistory(); renderMessages(); inputEl.focus();
+      closeMenu(); // Close menu if open
+    });
+
+    // keyboard: Enter sends, Shift+Enter newline
+    inputEl.addEventListener('keydown', (e)=>{
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault(); const txt = inputEl.value; inputEl.value = ''; sendMessage(txt);
+      }
+    });
+
+    // NEW Menu event listeners
+    menuBtn.addEventListener('click', openMenu);
+    closeHistoryBtn.addEventListener('click', closeMenu);
+    overlayEl.addEventListener('click', closeMenu);
+
+
+    // initial render
+    load(); renderHistory(); renderMessages();
+
+    // Accessibility: focus input on load
+    window.addEventListener('load', ()=>{ inputEl.focus(); });
+  </script>
+</body>
+</html>
